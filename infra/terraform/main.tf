@@ -1,0 +1,121 @@
+# Azure VM for Nexus: one Ubuntu server with a public IP, reachable by SSH key
+# and serving the Nexus dashboard on port 8081.
+
+terraform {
+  required_version = ">= 1.5"
+  required_providers {
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "~> 4.0"
+    }
+  }
+}
+
+provider "azurerm" {
+  features {}
+  subscription_id = var.subscription_id
+}
+
+resource "azurerm_resource_group" "nexus" {
+  name     = "nexus-rg"
+  location = var.location
+}
+
+resource "azurerm_virtual_network" "nexus" {
+  name                = "nexus-vnet"
+  address_space       = ["10.0.0.0/16"]
+  location            = azurerm_resource_group.nexus.location
+  resource_group_name = azurerm_resource_group.nexus.name
+}
+
+resource "azurerm_subnet" "nexus" {
+  name                 = "nexus-subnet"
+  resource_group_name  = azurerm_resource_group.nexus.name
+  virtual_network_name = azurerm_virtual_network.nexus.name
+  address_prefixes     = ["10.0.1.0/24"]
+}
+
+resource "azurerm_public_ip" "nexus" {
+  name                = "nexus-ip"
+  location            = azurerm_resource_group.nexus.location
+  resource_group_name = azurerm_resource_group.nexus.name
+  allocation_method   = "Static"
+  sku                 = "Standard"
+}
+
+# Firewall: SSH only from the admin's network, the dashboard from anywhere.
+# The backend (3001) and MongoDB (27017) stay closed to the internet.
+resource "azurerm_network_security_group" "nexus" {
+  name                = "nexus-nsg"
+  location            = azurerm_resource_group.nexus.location
+  resource_group_name = azurerm_resource_group.nexus.name
+
+  security_rule {
+    name                       = "ssh"
+    priority                   = 100
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "22"
+    source_address_prefix      = var.admin_cidr
+    destination_address_prefix = "*"
+  }
+
+  security_rule {
+    name                       = "dashboard"
+    priority                   = 110
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "8081"
+    source_address_prefix      = "*"
+    destination_address_prefix = "*"
+  }
+}
+
+resource "azurerm_network_interface" "nexus" {
+  name                = "nexus-nic"
+  location            = azurerm_resource_group.nexus.location
+  resource_group_name = azurerm_resource_group.nexus.name
+
+  ip_configuration {
+    name                          = "primary"
+    subnet_id                     = azurerm_subnet.nexus.id
+    private_ip_address_allocation = "Dynamic"
+    public_ip_address_id          = azurerm_public_ip.nexus.id
+  }
+}
+
+resource "azurerm_network_interface_security_group_association" "nexus" {
+  network_interface_id      = azurerm_network_interface.nexus.id
+  network_security_group_id = azurerm_network_security_group.nexus.id
+}
+
+resource "azurerm_linux_virtual_machine" "nexus" {
+  name                  = "nexus-vm"
+  location              = azurerm_resource_group.nexus.location
+  resource_group_name   = azurerm_resource_group.nexus.name
+  size                  = var.vm_size
+  admin_username        = var.admin_username
+  network_interface_ids = [azurerm_network_interface.nexus.id]
+
+  # Key-only login; password SSH stays disabled.
+  admin_ssh_key {
+    username   = var.admin_username
+    public_key = file(pathexpand(var.ssh_public_key_path))
+  }
+
+  os_disk {
+    caching              = "ReadWrite"
+    storage_account_type = "Standard_LRS"
+  }
+
+  source_image_reference {
+    publisher = "Canonical"
+    offer     = "ubuntu-24_04-lts"
+    sku       = "server"
+    version   = "latest"
+  }
+}
