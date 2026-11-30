@@ -1,0 +1,41 @@
+# Nexus on the Azure VM: images come from Docker Hub, only the dashboard is public.
+services:
+  mongo:
+    image: mongo:8.0
+    environment:
+      GLIBC_TUNABLES: "glibc.pthread.rseq=0"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  backend:
+    image: {{ dockerhub_user }}/nexus-backend:latest
+    env_file: .env
+    environment:
+      PORT: "3001"
+      CLIENT_ORIGIN: "http://{{ inventory_hostname }}:8081"
+      MONGODB_URI: "mongodb://mongo:27017/nexus"
+      ADMIN_USERNAME: "admin"
+    volumes:
+      - uploads_data:/app/uploads
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    image: {{ dockerhub_user }}/nexus-frontend:latest
+    depends_on:
+      - backend
+    ports:
+      - "8081:80"
+    restart: unless-stopped
+
+volumes:
+  mongo_data:
+  uploads_data:

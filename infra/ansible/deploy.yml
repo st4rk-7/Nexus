@@ -1,0 +1,55 @@
+# Runs Nexus on the VM from the Docker Hub images.
+# Usage: ansible-playbook deploy.yml -e dockerhub_user=<your Docker Hub username>
+- name: Deploy Nexus
+  hosts: nexus
+  vars:
+    app_dir: /opt/nexus
+
+  tasks:
+    - name: Create the app folder
+      ansible.builtin.file:
+        path: "{{ app_dir }}"
+        state: directory
+        owner: nexus
+        mode: "0755"
+      become: true
+
+    - name: Write the compose file
+      ansible.builtin.template:
+        src: compose.yaml.j2
+        dest: "{{ app_dir }}/compose.yaml"
+        mode: "0644"
+
+    # Secrets are made on the VM once and never leave it.
+    - name: Create the secrets file on first deploy
+      ansible.builtin.shell: |
+        umask 077
+        printf 'JWT_SECRET=%s\nADMIN_PASSWORD=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 8)" > .env
+      args:
+        chdir: "{{ app_dir }}"
+        creates: "{{ app_dir }}/.env"
+
+    - name: Pull the latest images
+      ansible.builtin.command: docker compose pull
+      args:
+        chdir: "{{ app_dir }}"
+      changed_when: true
+
+    - name: Start or update the stack
+      ansible.builtin.command: docker compose up -d --remove-orphans
+      args:
+        chdir: "{{ app_dir }}"
+      register: up
+      changed_when: "'Started' in up.stderr or 'Recreated' in up.stderr or 'Created' in up.stderr"
+
+    - name: Wait for the dashboard
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:8081/"
+      register: page
+      until: page.status == 200
+      retries: 20
+      delay: 3
+
+    - name: Show where it is
+      ansible.builtin.debug:
+        msg: "Nexus is up at http://{{ inventory_hostname }}:8081 (admin password: ssh in and run: cat {{ app_dir }}/.env)"
