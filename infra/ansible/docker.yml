@@ -1,0 +1,40 @@
+# Installs Docker and Docker Compose on the Nexus VM.
+- name: Install Docker
+  hosts: nexus
+  become: true
+
+  tasks:
+    - name: Install Docker Engine and the Compose plugin
+      ansible.builtin.apt:
+        name:
+          - docker.io
+          - docker-compose-v2
+        update_cache: true
+
+    - name: Start Docker now and on every boot
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Let the nexus user run docker without sudo
+      ansible.builtin.user:
+        name: nexus
+        groups: docker
+        append: true
+
+    - name: Reconnect so the new group applies
+      ansible.builtin.meta: reset_connection
+
+- name: Check Docker
+  hosts: nexus
+
+  tasks:
+    - name: Read the Docker and Compose versions
+      ansible.builtin.command: docker compose version
+      register: compose
+      changed_when: false
+
+    - name: Show them
+      ansible.builtin.debug:
+        msg: "{{ compose.stdout }}"

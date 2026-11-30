@@ -9,15 +9,15 @@ variable "admin_cidr" {
 }
 
 variable "location" {
-  description = "Azure region. Student subscriptions only allow some regions."
+  description = "Azure region. The university's student policy only allows koreacentral, eastasia, malaysiawest, southafricanorth and indiasouthcentral."
   type        = string
-  default     = "centralindia"
+  default     = "indiasouthcentral"
 }
 
 variable "vm_size" {
-  description = "VM size. B2s (4 GB) runs the whole Nexus stack; B1s (1 GB) is too small for MongoDB."
+  description = "VM size. B2als_v2 (2 vCPU, 4 GB) runs the whole Nexus stack; 1 GB sizes are too small for MongoDB."
   type        = string
-  default     = "Standard_B2s"
+  default     = "Standard_B2als_v2"
 }
 
 variable "admin_username" {
