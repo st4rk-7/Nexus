@@ -43,8 +43,8 @@ resource "azurerm_public_ip" "nexus" {
   sku                 = "Standard"
 }
 
-# Firewall: SSH only from the admin's network, the dashboard from anywhere.
-# The backend (3001) and MongoDB (27017) stay closed to the internet.
+# Firewall: SSH and the Kubernetes API only from admin networks (laptop, lab PC),
+# the dashboard from anywhere. The backend and MongoDB stay closed to the internet.
 resource "azurerm_network_security_group" "nexus" {
   name                = "nexus-nsg"
   location            = azurerm_resource_group.nexus.location
@@ -58,7 +58,19 @@ resource "azurerm_network_security_group" "nexus" {
     protocol                   = "Tcp"
     source_port_range          = "*"
     destination_port_range     = "22"
-    source_address_prefix      = var.admin_cidr
+    source_address_prefixes    = var.admin_cidrs
+    destination_address_prefix = "*"
+  }
+
+  security_rule {
+    name                       = "kubernetes-api"
+    priority                   = 105
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "6443"
+    source_address_prefixes    = var.admin_cidrs
     destination_address_prefix = "*"
   }
 
@@ -100,6 +112,14 @@ resource "azurerm_linux_virtual_machine" "nexus" {
   size                  = var.vm_size
   admin_username        = var.admin_username
   network_interface_ids = [azurerm_network_interface.nexus.id]
+
+  # First boot installs k3s (lightweight Kubernetes). The public IP goes into the API
+  # certificate so kubectl works from outside; Traefik is off as Nexus brings its own Nginx.
+  custom_data = base64encode(<<-EOT
+    #!/bin/sh
+    curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--disable traefik --tls-san ${azurerm_public_ip.nexus.ip_address} --write-kubeconfig-mode 644" sh -
+  EOT
+  )
 
   # Key-only login; password SSH stays disabled.
   admin_ssh_key {

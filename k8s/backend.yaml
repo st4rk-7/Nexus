@@ -1,0 +1,64 @@
+# Backend API. Secrets come from the nexus-secrets Secret and CLIENT_ORIGIN from the
+# nexus-config ConfigMap; both are created by deploy.sh, never stored in Git.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: uploads
+  namespace: nexus
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: nexus
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # the uploads volume can only be mounted by one pod
+  selector:
+    matchLabels: { app: backend }
+  template:
+    metadata:
+      labels: { app: backend }
+    spec:
+      containers:
+        - name: backend
+          image: st4rk77/nexus-backend:latest
+          imagePullPolicy: Always
+          env:
+            - name: PORT
+              value: "3001"
+            - name: MONGODB_URI
+              value: mongodb://mongo:27017/nexus
+            - name: ADMIN_USERNAME
+              value: admin
+          envFrom:
+            - secretRef: { name: nexus-secrets }
+            - configMapRef: { name: nexus-config }
+          ports:
+            - containerPort: 3001
+          readinessProbe:
+            httpGet: { path: /health, port: 3001 }
+            periodSeconds: 5
+          volumeMounts:
+            - name: uploads
+              mountPath: /app/uploads
+      volumes:
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: uploads
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend # Nginx in the frontend image proxies /api to http://backend:3001
+  namespace: nexus
+spec:
+  selector: { app: backend }
+  ports:
+    - port: 3001

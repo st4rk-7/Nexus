@@ -1,0 +1,56 @@
+# MongoDB: one pod, data kept on a persistent volume, reachable inside the cluster as mongo:27017.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mongo-data
+  namespace: nexus
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mongo
+  namespace: nexus
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # two pods must never share the same data files
+  selector:
+    matchLabels: { app: mongo }
+  template:
+    metadata:
+      labels: { app: mongo }
+    spec:
+      containers:
+        - name: mongo
+          image: mongo:8.0
+          env:
+            - name: GLIBC_TUNABLES # see compose.yaml: MongoDB 8 on newer kernels
+              value: glibc.pthread.rseq=0
+          ports:
+            - containerPort: 27017
+          readinessProbe:
+            exec:
+              command: ["mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /data/db
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: mongo-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongo
+  namespace: nexus
+spec:
+  selector: { app: mongo }
+  ports:
+    - port: 27017

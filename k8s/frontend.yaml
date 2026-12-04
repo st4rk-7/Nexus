@@ -1,0 +1,35 @@
+# Dashboard (Nginx + built React app), published on the VM's port 8081.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: nexus
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: frontend }
+  template:
+    metadata:
+      labels: { app: frontend }
+    spec:
+      containers:
+        - name: frontend
+          image: st4rk77/nexus-frontend:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet: { path: /, port: 80 }
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: nexus
+spec:
+  type: LoadBalancer # k3s binds this to port 8081 on the VM
+  selector: { app: frontend }
+  ports:
+    - port: 8081
+      targetPort: 80

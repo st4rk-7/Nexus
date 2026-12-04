@@ -3,9 +3,9 @@ variable "subscription_id" {
   type        = string
 }
 
-variable "admin_cidr" {
-  description = "Network allowed to SSH in, e.g. your public IP as 203.0.113.7/32 (curl -s ifconfig.me)"
-  type        = string
+variable "admin_cidrs" {
+  description = "Networks allowed to SSH in and reach the Kubernetes API, e.g. [\"203.0.113.7/32\"] (curl -4 -s https://api.ipify.org)"
+  type        = list(string)
 }
 
 variable "location" {
