@@ -1,11 +1,13 @@
-// CI/CD for Nexus: build and test, deploy to the lab PC (staging), then push the images
-// to Docker Hub and roll them out to Kubernetes on the Azure VM (production).
+// CI/CD for Nexus: build and test on the lab agent, push the images to Docker Hub,
+// then roll them out to Kubernetes on the Azure VM. MongoDB 8 cannot start on the
+// lab PCs' kernel, so the app itself only runs in Kubernetes; its readiness probes
+// are the health check.
 pipeline {
     // Runs on the lab's rootless-user-agent (work folder ~/jenkins-agent).
     agent { label 'rootless-docker' }
 
     environment {
-        // Same name as a manual `docker compose up`, so Jenkins updates that stack and its volumes.
+        // Fixed name so the built images are nexus-devops-backend / nexus-devops-frontend.
         COMPOSE_PROJECT_NAME = 'nexus-devops'
         DOCKERHUB_USER = 'st4rk77'
         // Public IP of the Azure VM (terraform output public_ip); update it after a rebuild.
@@ -40,21 +42,6 @@ pipeline {
         stage('Test') {
             steps {
                 sh 'docker compose run --rm --no-deps backend bun run test'
-            }
-        }
-
-        stage('Deploy to lab') {
-            steps {
-                sh 'docker compose up -d'
-            }
-        }
-
-        stage('Health check') {
-            steps {
-                retry(10) {
-                    sleep 3
-                    sh '''docker compose exec -T backend bun -e "const r = await fetch('http://localhost:3001/health'); process.exit(r.ok ? 0 : 1)"'''
-                }
             }
         }
 
