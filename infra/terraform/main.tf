@@ -9,6 +9,15 @@ terraform {
       version = "~> 4.0"
     }
   }
+
+  # State lives in Azure Storage so the laptop and lab PC share it (and Azure locks it
+  # during a run). Its resource group is separate, so `terraform destroy` never deletes it.
+  backend "azurerm" {
+    resource_group_name  = "nexus-tfstate-rg"
+    storage_account_name = "nexustfst4rk77"
+    container_name       = "tfstate"
+    key                  = "nexus.tfstate"
+  }
 }
 
 provider "azurerm" {
