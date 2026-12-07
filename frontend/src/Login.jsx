@@ -77,7 +77,7 @@ function Login({ onLogin }) {
           </button>
         </form>
 
-        <p className="caption">Admins sign in with a password. Devices use their own API keys.</p>
+        <p className="caption">Admins sign in with a password. Devices use their own API keys. Deployed by Jenkins CI/CD.</p>
       </div>
     </section>
   );
