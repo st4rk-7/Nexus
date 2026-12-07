@@ -56,7 +56,7 @@ function Login({ onLogin }) {
       </div>
 
       <div className="login-panel">
-        <h1>Firmware control</h1>
+        <h1>Nexus firmware control</h1>
         <p>Register devices, ship firmware over the air, and see what every device runs.</p>
 
         <form onSubmit={handleSubmit}>
