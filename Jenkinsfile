@@ -23,6 +23,8 @@ pipeline {
         DOCKERHUB_USER = 'st4rk77'
         // Public IP of the Azure VM (terraform output public_ip); update it after a rebuild.
         K8S_PUBLIC_IP = '172.198.52.176'
+        // Cloudflare-proxied name for the dashboard (HTTPS at Cloudflare, port 8081 at the VM).
+        APP_DOMAIN = 'nexus.st4rk.me'
         // Same version as the k3s cluster.
         KUBECTL_VERSION = 'v1.37.3'
     }
@@ -104,7 +106,7 @@ pipeline {
             steps {
                 // Jenkins credential 'nexus-kubeconfig': secret file with the k3s kubeconfig.
                 withCredentials([file(credentialsId: 'nexus-kubeconfig', variable: 'KUBECONFIG')]) {
-                    sh 'PATH="$HOME/.local/bin:$PATH" PUBLIC_IP="$K8S_PUBLIC_IP" k8s/deploy.sh'
+                    sh 'PATH="$HOME/.local/bin:$PATH" PUBLIC_IP="$K8S_PUBLIC_IP" DOMAIN="$APP_DOMAIN" k8s/deploy.sh'
                 }
             }
         }
