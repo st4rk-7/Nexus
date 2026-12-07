@@ -1,4 +1,4 @@
-# Dashboard (Nginx + built React app), published on the VM's port 8081.
+# Dashboard (Nginx + built React app), published on the VM's ports 8081 and 80.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -28,8 +28,13 @@ metadata:
   name: frontend
   namespace: nexus
 spec:
-  type: LoadBalancer # k3s binds this to port 8081 on the VM
+  type: LoadBalancer # k3s binds these ports on the VM
   selector: { app: frontend }
   ports:
-    - port: 8081
+    - name: dashboard
+      port: 8081
+      targetPort: 80
+    # Cloudflare (nexus.st4rk.me) forwards to the origin's port 80.
+    - name: http
+      port: 80
       targetPort: 80

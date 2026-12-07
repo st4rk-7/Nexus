@@ -94,6 +94,19 @@ resource "azurerm_network_security_group" "nexus" {
     source_address_prefix      = "*"
     destination_address_prefix = "*"
   }
+
+  # Port 80 for Cloudflare, which proxies nexus.st4rk.me to the origin over plain HTTP.
+  security_rule {
+    name                       = "http"
+    priority                   = 120
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "80"
+    source_address_prefix      = "*"
+    destination_address_prefix = "*"
+  }
 }
 
 resource "azurerm_network_interface" "nexus" {
